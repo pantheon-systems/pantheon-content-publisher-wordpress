@@ -3,9 +3,10 @@ import react from "@vitejs/plugin-react";
 import autoprefixer from "autoprefixer";
 import tailwindcss from "tailwindcss";
 import postcssPrefixSelector from "postcss-prefix-selector";
+import wpReactExternals from "./vite/wp-react-externals";
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: [react(), wpReactExternals()],
   build: {
     manifest: true,
     sourcemap: mode !== "production",

@@ -31,5 +31,6 @@
 /.prettierrc
 /phpunit.xml
 /tsconfig.json
+/vite
 /vite.config.ts
 /vitest.config.mjs
