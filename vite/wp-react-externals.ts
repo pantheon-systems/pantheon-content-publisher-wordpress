@@ -20,31 +20,40 @@ import type { Plugin } from "vite";
  *
  * Build only; the dev server keeps serving its own React for fast refresh.
  */
-const GLOBALS: Record<string, string> = {
-  react: "React",
-  "react-dom": "ReactDOM",
-  "react-dom/client": "ReactDOM",
-  "react/jsx-runtime": "ReactJSXRuntime",
+const require = createRequire(import.meta.url);
+
+// Literal require() calls only: the module list is fixed, never derived from
+// an import specifier.
+const MODULES: Record<string, { global: string; load: () => object }> = {
+  react: { global: "React", load: () => require("react") },
+  "react-dom": { global: "ReactDOM", load: () => require("react-dom") },
+  "react-dom/client": {
+    global: "ReactDOM",
+    load: () => require("react-dom/client"),
+  },
+  "react/jsx-runtime": {
+    global: "ReactJSXRuntime",
+    load: () => require("react/jsx-runtime"),
+  },
 };
 
 const PREFIX = "\0wp-global:";
 
 export default function wpReactExternals(): Plugin {
-  const require = createRequire(import.meta.url);
-
   return {
     name: "wp-react-externals",
     apply: "build",
     enforce: "pre",
     resolveId(source) {
-      return source in GLOBALS ? PREFIX + source : null;
+      return Object.hasOwn(MODULES, source) ? PREFIX + source : null;
     },
     load(id) {
       if (!id.startsWith(PREFIX)) return null;
       const source = id.slice(PREFIX.length);
-      const global = GLOBALS[source];
+      if (!Object.hasOwn(MODULES, source)) return null;
+      const { global, load } = MODULES[source];
 
-      const names = Object.keys(require(source)).filter(
+      const names = Object.keys(load()).filter(
         (name) =>
           name !== "default" &&
           !name.startsWith("__") &&
