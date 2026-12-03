@@ -5,8 +5,13 @@ import tailwindcss from "tailwindcss";
 import postcssPrefixSelector from "postcss-prefix-selector";
 import wpReactExternals from "./vite/wp-react-externals";
 
+const plugins = [
+  react(),
+  wpReactExternals(),
+];
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), wpReactExternals()],
+  plugins,
   build: {
     manifest: true,
     sourcemap: mode !== "production",

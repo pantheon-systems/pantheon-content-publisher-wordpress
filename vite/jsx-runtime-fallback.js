@@ -47,5 +47,7 @@ export function createJsxRuntime(React) {
   const jsxDEV = (type, props, key, isStatic) =>
     create(type, props, key, Boolean(isStatic));
 
-  return { Fragment: React.Fragment, jsx, jsxs, jsxDEV };
+  const runtime = { Fragment: React.Fragment, jsx, jsxs, jsxDEV };
+
+  return runtime;
 }

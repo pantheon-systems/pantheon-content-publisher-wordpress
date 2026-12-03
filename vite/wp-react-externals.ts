@@ -1,6 +1,5 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import type { Plugin } from "vite";
 
 /**
  * Externalize React so the copy shipped with WordPress is used instead of a
@@ -55,7 +54,20 @@ const JSX_FALLBACK_PATH = fileURLToPath(
   new URL("./jsx-runtime-fallback.js", import.meta.url)
 );
 
-export default function wpReactExternals(): Plugin {
+/**
+ * The subset of a Vite plugin used here, declared locally so this file does not
+ * depend on type resolution of the `vite` package (structurally compatible
+ * with Vite's `Plugin`).
+ */
+export interface WpReactExternalsPlugin {
+  name: string;
+  apply: "build";
+  enforce: "pre";
+  resolveId: (source: string) => string | null;
+  load: (id: string) => string | null;
+}
+
+export default function wpReactExternals(): WpReactExternalsPlugin {
   return {
     name: "wp-react-externals",
     apply: "build",
