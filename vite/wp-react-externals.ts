@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 
 /**
@@ -16,7 +17,9 @@ import type { Plugin } from "vite";
  * the installed packages so every `import { useState } from "react"` in our
  * code and in bundled dependencies (react-router, react-query, ...) keeps
  * working. The PHP side must enqueue the matching script handles (see
- * Admin::enqueueProdAssets).
+ * Admin::enqueueWordPressReact). react/jsx-runtime falls back to a small
+ * createElement based implementation when WordPress (< 6.6) does not provide
+ * window.ReactJSXRuntime.
  *
  * Build only; the dev server keeps serving its own React for fast refresh.
  */
@@ -39,6 +42,13 @@ const MODULES: Record<string, { global: string; load: () => object }> = {
 
 const PREFIX = "\0wp-global:";
 
+// WordPress 6.5 has no react-jsx-runtime script (window.ReactJSXRuntime is new
+// in 6.6), so the generated jsx-runtime module falls back to this
+// createElement based implementation when the global is missing.
+const JSX_FALLBACK_PATH = fileURLToPath(
+  new URL("./jsx-runtime-fallback.js", import.meta.url)
+);
+
 export default function wpReactExternals(): Plugin {
   return {
     name: "wp-react-externals",
@@ -57,11 +67,19 @@ export default function wpReactExternals(): Plugin {
         (name) =>
           name !== "default" &&
           !name.startsWith("__") &&
-          /^[A-Za-z_$][\w$]*$/.test(name),
+          /^[A-Za-z_$][\w$]*$/.test(name)
       );
 
+      const header =
+        source === "react/jsx-runtime"
+          ? [
+              `import { createJsxRuntime } from ${JSON.stringify(JSX_FALLBACK_PATH)};`,
+              `const g = window.${global} ?? createJsxRuntime(window.React);`,
+            ]
+          : [`const g = window.${global};`];
+
       return [
-        `const g = window.${global};`,
+        ...header,
         `export default g;`,
         ...names.map((name) => `export const ${name} = g.${name};`),
       ].join("\n");

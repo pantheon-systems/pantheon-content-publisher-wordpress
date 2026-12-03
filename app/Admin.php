@@ -15,6 +15,7 @@ use function wp_enqueue_script_module;
 use function wp_enqueue_style;
 use function wp_json_encode;
 use function wp_register_script;
+use function wp_script_is;
 use function wp_enqueue_script;
 use function wp_register_style;
 use function menu_page_url;
@@ -125,12 +126,17 @@ class Admin
 	 * provides from window.React, window.ReactDOM and window.ReactJSXRuntime
 	 * (see vite/wp-react-externals.ts). Script modules cannot declare classic
 	 * script dependencies, so load them here. They print before the deferred
-	 * module executes. The react-jsx-runtime handle needs WordPress 6.6+.
+	 * module executes. The react-jsx-runtime handle only exists from WordPress
+	 * 6.6; on older versions the bundle uses its built-in fallback instead.
 	 */
 	private function enqueueWordPressReact(string $handle): void
 	{
 		$reactHandle = $handle . '-wp-react';
-		wp_register_script($reactHandle, '', ['react', 'react-dom', 'react-jsx-runtime'], null, ['in_footer' => true]);
+		$dependencies = ['react', 'react-dom'];
+		if (wp_script_is('react-jsx-runtime', 'registered')) {
+			$dependencies[] = 'react-jsx-runtime';
+		}
+		wp_register_script($reactHandle, '', $dependencies, null, ['in_footer' => true]);
 		wp_enqueue_script($reactHandle);
 	}
 
