@@ -28,18 +28,11 @@ export function createJsxRuntime(React) {
    * @returns {unknown}
    */
   function create(type, props, key, isStatic) {
-    /** @type {Record<string, unknown>} */
-    const config = {};
-    for (const name of Object.keys(props)) {
-      if (name !== "children") {
-        config[name] = props[name];
-      }
-    }
+    const { children, ...config } = props;
     if (key !== undefined) {
       config.key = key;
     }
 
-    const children = props.children;
     if (children === undefined) {
       return React.createElement(type, config);
     }

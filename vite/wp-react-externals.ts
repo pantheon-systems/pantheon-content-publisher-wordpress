@@ -28,15 +28,18 @@ const require = createRequire(import.meta.url);
 // Literal require() calls only: the module list is fixed, never derived from
 // an import specifier.
 const MODULES: Record<string, { global: string; load: () => object }> = {
-  react: { global: "React", load: () => require("react") },
-  "react-dom": { global: "ReactDOM", load: () => require("react-dom") },
+  react: { global: "React", load: () => require("react") as object },
+  "react-dom": {
+    global: "ReactDOM",
+    load: () => require("react-dom") as object,
+  },
   "react-dom/client": {
     global: "ReactDOM",
-    load: () => require("react-dom/client"),
+    load: () => require("react-dom/client") as object,
   },
   "react/jsx-runtime": {
     global: "ReactJSXRuntime",
-    load: () => require("react/jsx-runtime"),
+    load: () => require("react/jsx-runtime") as object,
   },
 };
 
