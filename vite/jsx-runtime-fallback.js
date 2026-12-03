@@ -42,11 +42,10 @@ export function createJsxRuntime(React) {
     return React.createElement(type, config, children);
   }
 
-  return {
-    Fragment: React.Fragment,
-    jsx: (type, props, key) => create(type, props, key, false),
-    jsxs: (type, props, key) => create(type, props, key, true),
-    jsxDEV: (type, props, key, isStatic) =>
-      create(type, props, key, Boolean(isStatic)),
-  };
+  const jsx = (type, props, key) => create(type, props, key, false);
+  const jsxs = (type, props, key) => create(type, props, key, true);
+  const jsxDEV = (type, props, key, isStatic) =>
+    create(type, props, key, Boolean(isStatic));
+
+  return { Fragment: React.Fragment, jsx, jsxs, jsxDEV };
 }

@@ -27,21 +27,24 @@ const require = createRequire(import.meta.url);
 
 // Literal require() calls only: the module list is fixed, never derived from
 // an import specifier.
-const MODULES: Record<string, { global: string; load: () => object }> = {
-  react: { global: "React", load: () => require("react") as object },
-  "react-dom": {
-    global: "ReactDOM",
-    load: () => require("react-dom") as object,
-  },
-  "react-dom/client": {
-    global: "ReactDOM",
-    load: () => require("react-dom/client") as object,
-  },
-  "react/jsx-runtime": {
-    global: "ReactJSXRuntime",
-    load: () => require("react/jsx-runtime") as object,
-  },
-};
+const MODULES = new Map<string, { global: string; load: () => object }>([
+  ["react", { global: "React", load: () => require("react") as object }],
+  [
+    "react-dom",
+    { global: "ReactDOM", load: () => require("react-dom") as object },
+  ],
+  [
+    "react-dom/client",
+    { global: "ReactDOM", load: () => require("react-dom/client") as object },
+  ],
+  [
+    "react/jsx-runtime",
+    {
+      global: "ReactJSXRuntime",
+      load: () => require("react/jsx-runtime") as object,
+    },
+  ],
+]);
 
 const PREFIX = "\0wp-global:";
 
@@ -58,13 +61,14 @@ export default function wpReactExternals(): Plugin {
     apply: "build",
     enforce: "pre",
     resolveId(source) {
-      return Object.hasOwn(MODULES, source) ? PREFIX + source : null;
+      return MODULES.has(source) ? PREFIX + source : null;
     },
     load(id) {
       if (!id.startsWith(PREFIX)) return null;
       const source = id.slice(PREFIX.length);
-      if (!Object.hasOwn(MODULES, source)) return null;
-      const { global, load } = MODULES[source];
+      const entry = MODULES.get(source);
+      if (!entry) return null;
+      const { global, load } = entry;
 
       const names = Object.keys(load()).filter(
         (name) =>
