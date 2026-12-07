@@ -32,6 +32,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/phpcompat"
           cd "$RUNNER_TEMP/phpcompat"
           composer init --no-interaction --name=pantheon/phpcompat-ci
+          composer config allow-plugins.dealerdirect/phpcodesniffer-composer-installer true
           composer require --no-interaction --no-progress \
             "squizlabs/php_codesniffer:^4.0.2" \
             "phpcompatibility/php-compatibility:dev-develop#6cb554bd248207f14823706948d87aaa03488a65"
