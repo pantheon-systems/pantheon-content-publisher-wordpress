@@ -1,5 +1,4 @@
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
 
 /**
  * Externalize React so the copy shipped with WordPress is used instead of a
@@ -16,9 +15,10 @@ import { fileURLToPath } from "node:url";
  * the installed packages so every `import { useState } from "react"` in our
  * code and in bundled dependencies (react-router, react-query, ...) keeps
  * working. The PHP side must enqueue the matching script handles (see
- * Admin::enqueueWordPressReact). react/jsx-runtime falls back to a small
- * createElement based implementation when WordPress (< 6.6) does not provide
- * window.ReactJSXRuntime.
+ * Admin::enqueueWordPressReact; WordPress 6.6+ is required because
+ * window.ReactJSXRuntime only exists from 6.6). Each generated module throws a
+ * clear error at load if a global, or an export the bundle was built against,
+ * is missing from the React WordPress provides.
  *
  * Build only; the dev server keeps serving its own React for fast refresh.
  */
@@ -47,12 +47,20 @@ const MODULES = new Map<string, { global: string; load: () => object }>([
 
 const PREFIX = "\0wp-global:";
 
-// WordPress 6.5 has no react-jsx-runtime script (window.ReactJSXRuntime is new
-// in 6.6), so the generated jsx-runtime module falls back to this
-// createElement based implementation when the global is missing.
-const JSX_FALLBACK_PATH = fileURLToPath(
-  new URL("./jsx-runtime-fallback.js", import.meta.url)
-);
+// Exports that are still re-exported but not required at load: test/dev-only
+// helpers and legacy APIs that React 19 removes. WordPress may legitimately
+// lack them (older production builds, or React 19), and the app does not call
+// them.
+const OPTIONAL_EXPORTS = new Set([
+  "act",
+  "unstable_act",
+  "createFactory",
+  "render",
+  "hydrate",
+  "unmountComponentAtNode",
+  "findDOMNode",
+  "unstable_renderSubtreeIntoContainer",
+]);
 
 /**
  * The subset of a Vite plugin used here, declared locally so this file does not
@@ -63,8 +71,40 @@ export interface WpReactExternalsPlugin {
   name: string;
   apply: "build";
   enforce: "pre";
-  resolveId: (source: string) => string | null;
-  load: (id: string) => string | null;
+  resolveId: (...args: [string]) => string | null;
+  load: (...args: [string]) => string | null;
+}
+
+/**
+ * Source of the virtual module that re-exports a WordPress-provided global.
+ * Throws at load (in the browser) if the global or any export the build saw is
+ * missing, instead of leaving an `undefined` import to fail later. Names in
+ * OPTIONAL_EXPORTS are exported but not required.
+ */
+export function generateShim(source: string): string | null {
+  const entry = MODULES.get(source);
+  if (!entry) return null;
+  const { global, load } = entry;
+
+  const names = Object.keys(load()).filter(
+    (name) =>
+      name !== "default" &&
+      !name.startsWith("__") &&
+      /^[A-Za-z_$][\w$]*$/.test(name)
+  );
+  const required = names.filter((name) => !OPTIONAL_EXPORTS.has(name));
+  const hint =
+    "This plugin needs the React provided by WordPress 6.6 or later.";
+  const prefix = "Pantheon Content Publisher: ";
+
+  return [
+    `const g = window.${global};`,
+    `if (!g) throw new Error(${JSON.stringify(`${prefix}window.${global} is not available. ${hint}`)});`,
+    `const missing = ${JSON.stringify(required)}.filter((n) => typeof g[n] === "undefined");`,
+    `if (missing.length) throw new Error(${JSON.stringify(`${prefix}window.${global} is missing: `)} + missing.join(", ") + ${JSON.stringify(`. ${hint}`)});`,
+    `export default g;`,
+    ...names.map((name) => `export const ${name} = g.${name};`),
+  ].join("\n");
 }
 
 export default function wpReactExternals(): WpReactExternalsPlugin {
@@ -77,31 +117,7 @@ export default function wpReactExternals(): WpReactExternalsPlugin {
     },
     load(id) {
       if (!id.startsWith(PREFIX)) return null;
-      const source = id.slice(PREFIX.length);
-      const entry = MODULES.get(source);
-      if (!entry) return null;
-      const { global, load } = entry;
-
-      const names = Object.keys(load()).filter(
-        (name) =>
-          name !== "default" &&
-          !name.startsWith("__") &&
-          /^[A-Za-z_$][\w$]*$/.test(name)
-      );
-
-      const header =
-        source === "react/jsx-runtime"
-          ? [
-              `import { createJsxRuntime } from ${JSON.stringify(JSX_FALLBACK_PATH)};`,
-              `const g = window.${global} ?? createJsxRuntime(window.React);`,
-            ]
-          : [`const g = window.${global};`];
-
-      return [
-        ...header,
-        `export default g;`,
-        ...names.map((name) => `export const ${name} = g.${name};`),
-      ].join("\n");
+      return generateShim(id.slice(PREFIX.length));
     },
   };
 }

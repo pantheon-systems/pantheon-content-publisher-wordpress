@@ -1,8 +1,7 @@
 // Smoke test of the production bundle with React externalized: the built
 // admin app is evaluated in jsdom with React provided as window globals, the
-// way WordPress provides it. Covers WordPress >= 6.6 (window.ReactJSXRuntime
-// defined) and 6.5 (undefined, bundle falls back to its own jsx runtime).
-// This does not replace testing in a real WordPress install.
+// way WordPress 6.6+ provides it. This does not replace testing in a real
+// WordPress install.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -85,16 +84,15 @@ describe("production bundle with externalized React", () => {
     expect(code).toContain("window.ReactJSXRuntime");
   });
 
-  it("renders with window.ReactJSXRuntime provided (WordPress 6.6+)", async () => {
-    window.ReactJSXRuntime = realRuntime;
-    await renderBundle();
+  it("fails loudly when window.ReactJSXRuntime is missing (WordPress < 6.6)", () => {
+    delete window.ReactJSXRuntime;
+    expect(() => (0, eval)(code)).toThrow(
+      /window\.ReactJSXRuntime is not available/
+    );
   });
 
-  it("renders with window.ReactJSXRuntime undefined (WordPress 6.5)", async () => {
-    delete window.ReactJSXRuntime;
-    expect(window.ReactJSXRuntime).toBeUndefined();
+  it("renders with the globals WordPress 6.6+ provides", async () => {
+    window.ReactJSXRuntime = realRuntime;
     await renderBundle();
-    // The fallback must not publish a global.
-    expect(window.ReactJSXRuntime).toBeUndefined();
   });
 });
