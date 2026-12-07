@@ -72,7 +72,8 @@ class PccSiteManager
 	 */
 	private function getAccessToken()
 	{
-		return trim(get_option(CPUB_ACCESS_TOKEN_OPTION_KEY));
+		// Explicit characters: the default of trim() changes in PHP 8.6 (adds \f).
+		return trim(get_option(CPUB_ACCESS_TOKEN_OPTION_KEY), " \n\r\t\v\x00");
 	}
 
 	/**
