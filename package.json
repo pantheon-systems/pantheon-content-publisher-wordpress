@@ -9,7 +9,8 @@
     "build": "NODE_ENV=production node_modules/webpack/bin/webpack.js --progress --config=node_modules/laravel-mix/setup/webpack.config.js && npm run build:vite",
     "dev:vite": "VITE_DEV_SERVER=1 vite",
     "build:vite": "vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:bundle": "vitest run --config vitest.bundle.config.mjs"
   },
   "author": "Pantheon",
   "private": "true",
