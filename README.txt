@@ -2,7 +2,7 @@
 Contributors: getpantheon, a11rew, anaispantheor, roshnykunjappan, mklasen, jazzs3quence, swb1192, metasim
 Tags: pantheon, acf, google docs, embeds
 Requires at least: 6.6
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 1.4.3-dev
 Requires PHP: 8.1.0
 License: GPLv2 or later
