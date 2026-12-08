@@ -14,8 +14,35 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: PHP Compatibility
-        uses: pantheon-systems/phpcompatibility-action@bd72eb001d4fb9817c9d6e1a157a71e287f3ff80 # dev
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          test-versions: 8.0-
-          paths: ${{ github.workspace }}/*.php ${{ github.workspace }}/app/*.php ${{ github.workspace }}/admin/templates/partials/*.php
+          php-version: "8.3"
+          tools: composer
+
+      # The pantheon-systems/phpcompatibility-action releases install
+      # phpcompatibility/php-compatibility ^9.3, which has almost no PHP 8.x
+      # sniffs, and its `dev` branch uses an unpinned setup-php that the org
+      # action-pinning policy blocks (and an incompatible phpcs ^3.7). So run
+      # the develop branch of PHPCompatibility (PHP 8.x sniffs) directly, pinned
+      # to a commit.
+      - name: Install PHPCompatibility
+        run: |
+          mkdir -p "$RUNNER_TEMP/phpcompat"
+          cd "$RUNNER_TEMP/phpcompat"
+          composer init --no-interaction --name=pantheon/phpcompat-ci
+          composer config allow-plugins.dealerdirect/phpcodesniffer-composer-installer true
+          composer require --no-interaction --no-progress \
+            "squizlabs/php_codesniffer:^4.0.2" \
+            "phpcompatibility/php-compatibility:dev-develop#6cb554bd248207f14823706948d87aaa03488a65"
+
+      - name: PHP Compatibility
+        run: |
+          VENDOR="$RUNNER_TEMP/phpcompat/vendor"
+          "$VENDOR/bin/phpcs" -v \
+            --extensions=php \
+            --standard=PHPCompatibility \
+            --runtime-set installed_paths "$VENDOR/phpcompatibility/php-compatibility,$VENDOR/phpcsstandards/phpcsutils" \
+            --runtime-set testVersion 8.0- \
+            *.php app/*.php admin/templates/partials/*.php

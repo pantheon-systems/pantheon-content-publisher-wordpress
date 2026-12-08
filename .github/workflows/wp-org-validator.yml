@@ -35,7 +35,7 @@ jobs:
     - name: Install dependencies
       run: |
         composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-ansi
-        npm ci
+        npm ci --ignore-scripts
         npm run build
 
     - name: Create Dist Archive for wp.org validation
@@ -43,7 +43,7 @@ jobs:
         COMPOSER_AUTH: '{"github-oauth": {}}'
       run: |
         rm -f ~/.composer/auth.json
-        wp package install wp-cli/dist-archive-command:v3.1.0
+        wp package install wp-cli/dist-archive-command:v3.2.3
         wp dist-archive . --plugin-dirname=pantheon-content-publisher --filename-format=pantheon-content-publisher-dist
         unzip ../pantheon-content-publisher-dist.zip
 

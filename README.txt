@@ -1,7 +1,7 @@
 === Pantheon Content Publisher ===
 Contributors: getpantheon, a11rew, anaispantheor, roshnykunjappan, mklasen, jazzs3quence, swb1192, metasim
 Tags: pantheon, acf, google docs, embeds
-Requires at least: 6.5
+Requires at least: 6.6
 Tested up to: 7.1
 Stable tag: 1.4.3-dev
 Requires PHP: 8.1.0
@@ -87,6 +87,7 @@ Enter the '@' symbol in the document, a pop-up will show in which you can search
 == Changelog ==
 
 = 1.4.3-dev =
+* Change: Require WordPress 6.6 or later. The admin app now uses the copy of React that WordPress provides instead of bundling its own; WordPress 6.5 is no longer supported
 * Fix: Stop embedded videos reloading and flickering in the real-time preview on every live update [#282](https://github.com/pantheon-systems/pantheon-content-publisher-wordpress/pull/282)
 * Fix: Send no-cache headers on the signed preview redirect and on any URL carrying preview parameters, so CDN and page caches cannot serve an expired preview link [#283](https://github.com/pantheon-systems/pantheon-content-publisher-wordpress/pull/283)
 * Fix: Keep every Smart Component (not only Media Embed) on the page in the real-time preview after the first live update [#284](https://github.com/pantheon-systems/pantheon-content-publisher-wordpress/pull/284)
