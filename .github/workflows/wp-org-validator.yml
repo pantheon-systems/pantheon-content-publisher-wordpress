@@ -35,7 +35,7 @@ jobs:
     - name: Install dependencies
       run: |
         composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-ansi
-        npm ci
+        npm ci --ignore-scripts
         npm run build
 
     - name: Create Dist Archive for wp.org validation
