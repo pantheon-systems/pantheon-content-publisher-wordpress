@@ -9,6 +9,10 @@ namespace Pantheon\ContentPublisher\Tests;
 use Pantheon\ContentPublisher\PreviewRequest;
 use WP_UnitTestCase;
 
+/**
+ * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest uses named constructors.
+ * @SuppressWarnings(PHPMD.Superglobals) -- Tests set $_GET as a request would.
+ */
 class PreviewRequestTest extends WP_UnitTestCase
 {
 	public function testReadsAllParameters(): void

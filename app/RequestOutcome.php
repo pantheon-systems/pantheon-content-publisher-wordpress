@@ -36,6 +36,11 @@ final class RequestOutcome
 		return new self(false, '', $message, $status, false);
 	}
 
+	/**
+	 * Redirect, or stop with the error message.
+	 *
+	 * @SuppressWarnings(PHPMD.ExitExpression) -- exit after output is required by WordPress.
+	 */
 	public function send(): never
 	{
 		if ($this->isRedirect) {

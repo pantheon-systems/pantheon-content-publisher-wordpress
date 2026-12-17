@@ -10,6 +10,9 @@ use Pantheon\ContentPublisher\PreviewRequest;
 use Pantheon\ContentPublisher\PreviewSigner;
 use WP_UnitTestCase;
 
+/**
+ * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest uses named constructors.
+ */
 class PreviewSignerTest extends WP_UnitTestCase
 {
 	private PreviewSigner $signer;

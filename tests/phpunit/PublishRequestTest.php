@@ -12,6 +12,11 @@ use Pantheon\ContentPublisher\Settings;
 use Pantheon\ContentPublisher\SmartComponents;
 use WP_UnitTestCase;
 
+/**
+ * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest uses named constructors.
+ * @SuppressWarnings(PHPMD.Superglobals) -- Tests set $_GET as a request would.
+ * @SuppressWarnings(PHPMD.TooManyMethods) -- One method per test case.
+ */
 class PublishRequestTest extends WP_UnitTestCase
 {
 	private const ENDPOINT = 'api/pantheoncloud/document/';
@@ -132,13 +137,13 @@ class PublishRequestTest extends WP_UnitTestCase
 
 	public function testSignedProductionLevelIsNotAPreviewRequest(): void
 	{
-		$ts = time();
+		$timestamp = time();
 		$_GET = [
 			'document_id' => 'doc-1',
 			'publishing_level' => 'PRODUCTION',
 			'pccGrant' => 'grant',
-			'ts' => (string) $ts,
-			'sig' => (new PreviewSigner())->sign($ts, 'doc-1', '', 'PRODUCTION'),
+			'ts' => (string) $timestamp,
+			'sig' => (new PreviewSigner())->sign($timestamp, 'doc-1', '', 'PRODUCTION'),
 		];
 
 		$this->assertFalse($this->settings->isPreviewRequest());

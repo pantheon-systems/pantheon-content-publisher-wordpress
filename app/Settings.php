@@ -172,6 +172,7 @@ class Settings
 	/**
 	 * Whether the request is a valid preview: preview parameters present, signature
 	 * valid and not expired, publishing level realtime or draft.
+	 * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest and RequestOutcome use named constructors.
 	 */
 	public function isPreviewRequest(): bool
 	{
@@ -235,6 +236,7 @@ class Settings
 	 * @param string $path Request path, as in $wp->request.
 	 * @param array<string, mixed> $query Query parameters, slashed as in $_GET.
 	 * @return RequestOutcome|null Null when the request is not for this endpoint or needs no action.
+	 * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest and RequestOutcome use named constructors.
 	 */
 	public function resolvePublishRequest(string $path, array $query): ?RequestOutcome
 	{
@@ -242,46 +244,38 @@ class Settings
 			return null;
 		}
 
+		$PCCManager = new PccSyncManager();
+		if (!$PCCManager->isPCCConfigured()) {
+			return null;
+		}
+
 		// Default to production if no publishing level is provided
-		$publishingLevelParam = PreviewRequest::stringParam($query, 'publishingLevel')
-			?: PublishingLevel::PRODUCTION->value;
+		$publishingLevel = PublishingLevel::tryFrom(
+			PreviewRequest::stringParam($query, 'publishingLevel') ?: PublishingLevel::PRODUCTION->value
+		);
 
 		$parts = explode('/', $path);
 		$documentId = sanitize_text_field(wp_unslash(end($parts)));
 		$pccGrant = PreviewRequest::stringParam($query, 'pccGrant');
-		$versionId = PreviewRequest::stringParam($query, 'versionId');
 
-		$isProductionFlow = false;
-		try {
-			$PCCManager = new PccSyncManager();
-
-			if (
-				PublishingLevel::PRODUCTION->value === $publishingLevelParam &&
-				$PCCManager->isPCCConfigured()
-			) {
-				$isProductionFlow = true;
+		if (PublishingLevel::PRODUCTION === $publishingLevel) {
+			try {
 				return $this->resolveProductionPublish($PCCManager, $documentId, $pccGrant);
-			}
-
-			if (
-				(PublishingLevel::REALTIME->value === $publishingLevelParam ||
-					PublishingLevel::DRAFT->value === $publishingLevelParam) &&
-				$PCCManager->isPCCConfigured()
-			) {
-				$publishingLevel = $publishingLevelParam === PublishingLevel::DRAFT->value
-					? PublishingLevel::DRAFT
-					: PublishingLevel::REALTIME;
-
-				return $this->resolvePreviewRedirect($PCCManager, $documentId, $pccGrant, $versionId, $publishingLevel);
-			}
-		} catch (Exception $ex) {
-			if ($isProductionFlow) {
+			} catch (Exception) {
 				return RequestOutcome::error(
 					__('Content Publisher: Authorization failed.', 'pantheon-content-publisher'),
 					500
 				);
 			}
-			// No Action needed for safe exit
+		}
+
+		if (PublishingLevel::REALTIME === $publishingLevel || PublishingLevel::DRAFT === $publishingLevel) {
+			$versionId = PreviewRequest::stringParam($query, 'versionId');
+			try {
+				return $this->resolvePreviewRedirect($PCCManager, $documentId, $pccGrant, $versionId, $publishingLevel);
+			} catch (Exception) {
+				// No Action needed for safe exit
+			}
 		}
 
 		return null;
@@ -291,6 +285,7 @@ class Settings
 	 * Production publish: check the document exists, store it, redirect to the post.
 	 *
 	 * @throws Exception When the PCC API call fails.
+	 * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest and RequestOutcome use named constructors.
 	 */
 	private function resolveProductionPublish(
 		PccSyncManager $PCCManager,
@@ -339,6 +334,8 @@ class Settings
 
 	/**
 	 * Preview: find or create the draft post, redirect to its signed preview URL.
+	 *
+	 * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest and RequestOutcome use named constructors.
 	 */
 	private function resolvePreviewRedirect(
 		PccSyncManager $PCCManager,
@@ -366,6 +363,8 @@ class Settings
 			);
 		}
 
+		$version = $versionId ?: null;
+
 		// Consider even draft posts.
 		$postId = $PCCManager->findExistingConnectedPost($documentId, 'any');
 
@@ -377,7 +376,7 @@ class Settings
 					$publishingLevel,
 					true,
 					$pccClient,
-					$versionId ?: null
+					$version
 				);
 			} catch (Exception $ex) {
 				return RequestOutcome::error(
@@ -389,7 +388,8 @@ class Settings
 			}
 		}
 
-		if (empty($postId) || !is_numeric($postId) || $postId <= 0) {
+		// findExistingConnectedPost() returns int|null, fetchAndStoreDocument() an int (0 on failure).
+		if (empty($postId)) {
 			return RequestOutcome::error($previewFailed);
 		}
 
@@ -398,17 +398,17 @@ class Settings
 			$postId,
 			$pccGrant,
 			$publishingLevel,
-			$versionId ?: null
+			$version
 		);
 
 		// Sign the preview URL with a timestamp and signature.
-		$ts = time();
-		$sig = $this->previewSigner->sign($ts, $documentId, $versionId, $publishingLevel->value);
+		$timestamp = time();
+		$signature = $this->previewSigner->sign($timestamp, $documentId, $versionId, $publishingLevel->value);
 
 		// The signature expires after 15 minutes, so this redirect must
 		// never be served from a CDN/page cache: a cached redirect would
 		// keep sending later previews to an already-expired URL.
-		return RequestOutcome::redirect(add_query_arg(['ts' => $ts, 'sig' => $sig], $url), true);
+		return RequestOutcome::redirect(add_query_arg(['ts' => $timestamp, 'sig' => $signature], $url), true);
 	}
 
 	/**

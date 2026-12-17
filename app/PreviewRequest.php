@@ -24,6 +24,8 @@ final class PreviewRequest
 
 	/**
 	 * Build from the current request's query string.
+	 *
+	 * @SuppressWarnings(PHPMD.Superglobals) -- Reading $_GET is this method's purpose.
 	 */
 	public static function fromGlobals(): self
 	{
