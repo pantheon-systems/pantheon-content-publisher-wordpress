@@ -523,6 +523,7 @@ class RestController
 	 *
 	 * @param WP_REST_Request $request
 	 * @return WP_REST_Response
+	 * @SuppressWarnings(PHPMD.StaticAccess) -- PccSyncManager::createClient() is the shared client factory.
 	 */
 	public function connectCollection(WP_REST_Request $request): WP_REST_Response
 	{

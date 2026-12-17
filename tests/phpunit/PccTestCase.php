@@ -10,6 +10,9 @@ use Pantheon\ContentPublisher\PccSyncManager;
 use PccPhpSdk\core\PccClientConfig;
 use WP_UnitTestCase;
 
+/**
+ * @SuppressWarnings(PHPMD.StaticAccess) -- Tests swap the client through the static PccSyncManager factory.
+ */
 abstract class PccTestCase extends WP_UnitTestCase
 {
 	/** @var FakePccClient[] Clients built since the test started, in order. */
