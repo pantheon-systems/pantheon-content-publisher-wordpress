@@ -44,5 +44,5 @@ jobs:
             --extensions=php \
             --standard=PHPCompatibility \
             --runtime-set installed_paths "$VENDOR/phpcompatibility/php-compatibility,$VENDOR/phpcsstandards/phpcsutils" \
-            --runtime-set testVersion 8.0- \
+            --runtime-set testVersion 8.1- \
             *.php app/*.php admin/templates/partials/*.php
