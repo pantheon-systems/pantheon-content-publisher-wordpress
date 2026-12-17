@@ -37,6 +37,7 @@ class Settings
 {
 	private SmartComponents $smartComponents;
 	private PccSyncManager $pccSyncManager;
+	private PreviewSigner $previewSigner;
 
 	/**
 	 * Pantheon menu icon in base64
@@ -59,10 +60,11 @@ class Settings
 	 */
 	private const CPUB_DOCUMENT_EDIT_URL = 'https://docs.google.com/document/d/%s/edit';
 
-	public function __construct(SmartComponents $smartComponents)
+	public function __construct(SmartComponents $smartComponents, ?PreviewSigner $previewSigner = null)
 	{
 		$this->smartComponents = $smartComponents;
 		$this->pccSyncManager = new PccSyncManager();
+		$this->previewSigner = $previewSigner ?? new PreviewSigner();
 		$this->addHooks();
 	}
 
@@ -168,80 +170,22 @@ class Settings
 	}
 
 	/**
-	 * Generate a preview secret for a given timestamp.
-	 *
-	 * @param int $timestamp The timestamp to generate the secret for.
-	 * @param int $windowSeconds The time window in seconds (default is 900 seconds or 15 minutes).
-	 * @return string The generated preview secret.
+	 * Whether the request is a valid preview: preview parameters present, signature
+	 * valid and not expired, publishing level realtime or draft.
 	 */
-	private function previewSecretForTs(int $timestamp, int $windowSeconds = 900): string
-	{
-		$bucket = (int) floor($timestamp / $windowSeconds);
-		return hash_hmac('sha256', 'pcc_preview|' . site_url() . '|' . $bucket, wp_salt('nonce'));
-	}
-
-	/**
-	 * Validate the preview signature.
-	 *
-	 * Since preview links are public, we can't use nonces to validated.
-	 * Instead, we use a HMAC signature with a shared secret that is
-	 * time-limited.
-	 *
-	 * @return bool True if the signature is valid, false otherwise.
-	 */
-	private function validatePreviewSignature(): bool
-	{
-		$timestamp = (int) filter_input(INPUT_GET, 'ts', FILTER_VALIDATE_INT);
-		$signature = (string) sanitize_key(filter_input(INPUT_GET, 'sig'));
-		$documentId = sanitize_text_field(filter_input(INPUT_GET, 'document_id'));
-		$versionId = sanitize_text_field(filter_input(INPUT_GET, 'versionId'));
-		$publishingLevel = sanitize_text_field(filter_input(INPUT_GET, 'publishing_level'));
-
-		if (!$timestamp || !$signature || !$documentId || !$publishingLevel) {
-			return false;
-		}
-
-		// 15 minute TTL.
-		if (abs(time() - $timestamp) > 900) {
-			return false;
-		}
-
-		$base = implode('|', [(string) $timestamp, $documentId, (string)($versionId ?: ''), $publishingLevel]);
-		$expected = hash_hmac('sha256', $base, $this->previewSecretForTs($timestamp));
-
-		return hash_equals($expected, $signature);
-	}
-
-	/**
-	 * Whether the request carries the query parameters of a preview URL.
-	 *
-	 * This only checks presence; see isPreviewRequest() for validation.
-	 *
-	 * @return bool
-	 */
-	private function hasPreviewParams(): bool
-	{
-		return filter_has_var(INPUT_GET, 'document_id')
-			&& filter_has_var(INPUT_GET, 'publishing_level')
-			&& filter_has_var(INPUT_GET, 'pccGrant');
-	}
-
 	public function isPreviewRequest(): bool
 	{
-		// Check if required parameters exist
-		if (!$this->hasPreviewParams()) {
+		$request = PreviewRequest::fromGlobals();
+
+		if (!$request->hasPreviewParams() || !$this->previewSigner->verify($request)) {
 			return false;
 		}
 
-		// Validate preview signature
-		if (! $this->validatePreviewSignature()) {
-			return false;
-		}
-
-		// Confirm the publishing level is realtime or draft
-		$publishingLevel = sanitize_text_field(filter_input(INPUT_GET, 'publishing_level'));
-
-		return in_array($publishingLevel, [PublishingLevel::REALTIME->value, PublishingLevel::DRAFT->value], true);
+		return in_array(
+			$request->publishingLevel,
+			[PublishingLevel::REALTIME->value, PublishingLevel::DRAFT->value],
+			true
+		);
 	}
 
 	/**
@@ -270,190 +214,201 @@ class Settings
 	}
 
 	/**
-	 * Publish documents from Google Docs.
+	 * Publish or preview a document from Google Docs (template_redirect hook).
 	 *
 	 * @return void
 	 */
 	public function publishDocuments(): void
 	{
 		global $wp;
-		if (!str_starts_with($wp->request, static::CPUB_PUBLISH_DOCUMENT_ENDPOINT)) {
-			return;
-		}
 
-		$publishingLevelParam = sanitize_text_field(filter_input(INPUT_GET, 'publishingLevel'));
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Called by Content Publisher; access is checked against the PCC API.
+		$outcome = $this->resolvePublishRequest((string) $wp->request, $_GET);
+		if ($outcome) {
+			$outcome->send();
+		}
+	}
+
+	/**
+	 * Decide how to answer a request to the publish document endpoint.
+	 *
+	 * @param string $path Request path, as in $wp->request.
+	 * @param array<string, mixed> $query Query parameters, slashed as in $_GET.
+	 * @return RequestOutcome|null Null when the request is not for this endpoint or needs no action.
+	 */
+	public function resolvePublishRequest(string $path, array $query): ?RequestOutcome
+	{
+		if (!str_starts_with($path, static::CPUB_PUBLISH_DOCUMENT_ENDPOINT)) {
+			return null;
+		}
 
 		// Default to production if no publishing level is provided
-		if (empty($publishingLevelParam)) {
-			$publishingLevelParam = PublishingLevel::PRODUCTION->value;
-		}
+		$publishingLevelParam = PreviewRequest::stringParam($query, 'publishingLevel')
+			?: PublishingLevel::PRODUCTION->value;
+
+		$parts = explode('/', $path);
+		$documentId = sanitize_text_field(wp_unslash(end($parts)));
+		$pccGrant = PreviewRequest::stringParam($query, 'pccGrant');
+		$versionId = PreviewRequest::stringParam($query, 'versionId');
 
 		$isProductionFlow = false;
 		try {
 			$PCCManager = new PccSyncManager();
 
-			// Publish document
 			if (
 				PublishingLevel::PRODUCTION->value === $publishingLevelParam &&
 				$PCCManager->isPCCConfigured()
 			) {
 				$isProductionFlow = true;
-				$parts = explode('/', $wp->request);
-				$documentId = sanitize_text_field(wp_unslash(end($parts)));
-				$pccGrant = sanitize_text_field(filter_input(INPUT_GET, 'pccGrant'));
-
-				// Check if required parameters are present
-				if (empty($documentId)) {
-					wp_die(esc_html__(
-						'Content Publisher: Missing document ID parameter',
-						'pantheon-content-publisher'
-					));
-					exit;
-				}
-
-				// For production publishing, pccGrant is optional since we use the site's configured API key
-				try {
-					if (empty($pccGrant)) {
-						// Use the default PCC client for production publishing
-						$pccClient = (new PccSyncManager())->pccClient();
-					} else {
-						// Use the provided grant
-						$pccClient = (new PccSyncManager())->pccClient($pccGrant);
-					}
-
-					// Check the doc exists and is allowed.
-					$articlesApi = new ArticlesApi($pccClient);
-				} catch (Exception $e) {
-					status_header(500);
-					wp_die(esc_html__('Content Publisher: Failed to initialize PCC client.', 'pantheon-content-publisher'));
-					exit;
-				}
-
-				$article = $articlesApi->getArticleById(
-					$documentId,
-					['id'],
-					PublishingLevel::PRODUCTION,
-					ContentType::TREE_PANTHEON_V2
-				);
-
-				if (!$article) {
-					status_header(403);
-					wp_die(esc_html__('Content Publisher: Document not found or not connected to your collection', 'pantheon-content-publisher'));
-					exit;
-				}
-
-				// Proceed with publish.
-				$postId = $PCCManager->fetchAndStoreDocument($documentId, PublishingLevel::PRODUCTION);
-
-				wp_redirect(add_query_arg('nocache', 'true', get_permalink($postId) ?: site_url()));
-				exit;
+				return $this->resolveProductionPublish($PCCManager, $documentId, $pccGrant);
 			}
 
-			// Preview document
 			if (
 				(PublishingLevel::REALTIME->value === $publishingLevelParam ||
 					PublishingLevel::DRAFT->value === $publishingLevelParam) &&
 				$PCCManager->isPCCConfigured()
 			) {
-				$parts = explode('/', $wp->request);
-				$documentId = sanitize_text_field(wp_unslash(end($parts)));
-				$pccGrant = sanitize_text_field(filter_input(INPUT_GET, 'pccGrant'));
-				$versionId = sanitize_text_field(filter_input(INPUT_GET, 'versionId'));
-
 				$publishingLevel = $publishingLevelParam === PublishingLevel::DRAFT->value
 					? PublishingLevel::DRAFT
 					: PublishingLevel::REALTIME;
 
-				// Check if required parameters are present
-				if (empty($documentId) || empty($pccGrant)) {
-					wp_die(esc_html__(
-						'Content Publisher: Missing parameters for preview',
-						'pantheon-content-publisher'
-					));
-					exit;
-				}
-
-				// Create a new PCC client with the provided grant
-				try {
-					$pccClient = (new PccSyncManager())->pccClient($pccGrant);
-				} catch (Exception $e) {
-					wp_die(esc_html__('Content Publisher: Failed to initialize PCC client for preview.', 'pantheon-content-publisher'));
-					exit;
-				}
-
-				// Find the post associated with the document ID
-				$postId = $PCCManager->findExistingConnectedPost(
-					$documentId,
-					'any' // Consider even draft posts
-				);
-
-				// If no post exists, create it
-				if (!$postId) {
-					try {
-						// Fetch and store the document with the grant based client
-						// if the grant is invalid, the document will not be fetched
-						// and the post will not be created
-						$publishingLevel = $publishingLevelParam === PublishingLevel::DRAFT->value
-							? PublishingLevel::DRAFT
-							: PublishingLevel::REALTIME;
-						$postId = $PCCManager->fetchAndStoreDocument(
-							$documentId,
-							$publishingLevel,
-							true,
-							$pccClient,
-							$versionId ?: null
-						);
-					} catch (Exception $ex) {
-						wp_die(
-							esc_html__(
-								'Content Publisher: Failed to preview this document. Your preview link may have expired. Try previewing this document again from Content Publisher.',
-								'pantheon-content-publisher'
-							)
-						);
-						$postId = 0;
-					}
-				}
-
-				if (empty($postId) || !is_numeric($postId) || $postId <= 0) {
-					wp_die(
-						esc_html__(
-							'Content Publisher: Failed to preview this document. Confirm that this document is connected to your collection. Reach out to support if the issue persists.',
-							'pantheon-content-publisher'
-						) 
-					);
-					exit;
-				}
-
-				// Generate the preview URL using the specific post ID found or created
-				$url = $PCCManager->preparePreviewingURL(
-					$documentId,
-					$postId,
-					$pccGrant,
-					$publishingLevel,
-					$versionId ?: null
-				);
-
-				// Sign the preview URL with a timestamp and signature.
-				$ts = time();
-				$levelValue = $publishingLevel->value; // 'realtime' or 'draft'.
-				$base = implode('|', [(string)$ts, (string)$documentId, (string)($versionId ?: ''), $levelValue]);
-				$sig = hash_hmac('sha256', $base, $this->previewSecretForTs($ts, 900));
-				$url = add_query_arg(['ts' => $ts, 'sig' => $sig], $url);
-
-				// The signature expires after 15 minutes, so this redirect must
-				// never be served from a CDN/page cache: a cached redirect would
-				// keep sending later previews to an already-expired URL.
-				nocache_headers();
-				wp_redirect($url);
-				exit;
+				return $this->resolvePreviewRedirect($PCCManager, $documentId, $pccGrant, $versionId, $publishingLevel);
 			}
 		} catch (Exception $ex) {
 			if ($isProductionFlow) {
-				status_header(500);
-				wp_die(esc_html__('Content Publisher: Authorization failed.', 'pantheon-content-publisher'));
+				return RequestOutcome::error(
+					__('Content Publisher: Authorization failed.', 'pantheon-content-publisher'),
+					500
+				);
 			}
 			// No Action needed for safe exit
 		}
+
+		return null;
+	}
+
+	/**
+	 * Production publish: check the document exists, store it, redirect to the post.
+	 *
+	 * @throws Exception When the PCC API call fails.
+	 */
+	private function resolveProductionPublish(
+		PccSyncManager $PCCManager,
+		string $documentId,
+		string $pccGrant
+	): RequestOutcome {
+		if (empty($documentId)) {
+			return RequestOutcome::error(
+				__('Content Publisher: Missing document ID parameter', 'pantheon-content-publisher')
+			);
+		}
+
+		// For production publishing, pccGrant is optional since we use the site's configured API key
+		try {
+			$pccClient = empty($pccGrant)
+				? (new PccSyncManager())->pccClient()
+				: (new PccSyncManager())->pccClient($pccGrant);
+
+			// Check the doc exists and is allowed.
+			$articlesApi = new ArticlesApi($pccClient);
+		} catch (Exception $e) {
+			return RequestOutcome::error(
+				__('Content Publisher: Failed to initialize PCC client.', 'pantheon-content-publisher'),
+				500
+			);
+		}
+
+		$article = $articlesApi->getArticleById(
+			$documentId,
+			['id'],
+			PublishingLevel::PRODUCTION,
+			ContentType::TREE_PANTHEON_V2
+		);
+
+		if (!$article) {
+			return RequestOutcome::error(
+				__('Content Publisher: Document not found or not connected to your collection', 'pantheon-content-publisher'),
+				403
+			);
+		}
+
+		$postId = $PCCManager->fetchAndStoreDocument($documentId, PublishingLevel::PRODUCTION);
+
+		return RequestOutcome::redirect(add_query_arg('nocache', 'true', get_permalink($postId) ?: site_url()));
+	}
+
+	/**
+	 * Preview: find or create the draft post, redirect to its signed preview URL.
+	 */
+	private function resolvePreviewRedirect(
+		PccSyncManager $PCCManager,
+		string $documentId,
+		string $pccGrant,
+		string $versionId,
+		PublishingLevel $publishingLevel
+	): RequestOutcome {
+		$previewFailed = __(
+			'Content Publisher: Failed to preview this document. Confirm that this document is connected to your collection. Reach out to support if the issue persists.',
+			'pantheon-content-publisher'
+		);
+
+		if (empty($documentId) || empty($pccGrant)) {
+			return RequestOutcome::error(
+				__('Content Publisher: Missing parameters for preview', 'pantheon-content-publisher')
+			);
+		}
+
+		try {
+			$pccClient = (new PccSyncManager())->pccClient($pccGrant);
+		} catch (Exception $e) {
+			return RequestOutcome::error(
+				__('Content Publisher: Failed to initialize PCC client for preview.', 'pantheon-content-publisher')
+			);
+		}
+
+		// Consider even draft posts.
+		$postId = $PCCManager->findExistingConnectedPost($documentId, 'any');
+
+		if (!$postId) {
+			try {
+				// If the grant is invalid, the document is not fetched and no post is created.
+				$postId = $PCCManager->fetchAndStoreDocument(
+					$documentId,
+					$publishingLevel,
+					true,
+					$pccClient,
+					$versionId ?: null
+				);
+			} catch (Exception $ex) {
+				return RequestOutcome::error(
+					__(
+						'Content Publisher: Failed to preview this document. Your preview link may have expired. Try previewing this document again from Content Publisher.',
+						'pantheon-content-publisher'
+					)
+				);
+			}
+		}
+
+		if (empty($postId) || !is_numeric($postId) || $postId <= 0) {
+			return RequestOutcome::error($previewFailed);
+		}
+
+		$url = $PCCManager->preparePreviewingURL(
+			$documentId,
+			$postId,
+			$pccGrant,
+			$publishingLevel,
+			$versionId ?: null
+		);
+
+		// Sign the preview URL with a timestamp and signature.
+		$ts = time();
+		$sig = $this->previewSigner->sign($ts, $documentId, $versionId, $publishingLevel->value);
+
+		// The signature expires after 15 minutes, so this redirect must
+		// never be served from a CDN/page cache: a cached redirect would
+		// keep sending later previews to an already-expired URL.
+		return RequestOutcome::redirect(add_query_arg(['ts' => $ts, 'sig' => $sig], $url), true);
 	}
 
 	/**
@@ -466,7 +421,7 @@ class Settings
 		// Any URL carrying preview parameters must stay out of CDN/page caches,
 		// even when the signature no longer validates. Otherwise the fallback
 		// (non-preview) response is cached under the preview URL.
-		if ($this->hasPreviewParams()) {
+		if (PreviewRequest::fromGlobals()->hasPreviewParams()) {
 			nocache_headers();
 		}
 
@@ -529,16 +484,18 @@ class Settings
 			return $posts;
 		}
 
+		$request = PreviewRequest::fromGlobals();
+
 		// Validate preview signature.
-		if (! $this->validatePreviewSignature()) {
+		if (!$this->previewSigner->verify($request)) {
 			return $posts; // Invalid signature, return original posts.
 		}
 
 		$post = $posts[0];
-		$pccGrant = sanitize_text_field(filter_input(INPUT_GET, 'pccGrant'));
-		$documentId = sanitize_text_field(filter_input(INPUT_GET, 'document_id'));
-		$versionId = sanitize_text_field(filter_input(INPUT_GET, 'versionId'));
-		$publishingLevelParam = sanitize_text_field(filter_input(INPUT_GET, 'publishing_level'));
+		$pccGrant = $request->pccGrant;
+		$documentId = $request->documentId;
+		$versionId = $request->versionId;
+		$publishingLevelParam = $request->publishingLevel;
 
 		if (empty($pccGrant) || empty($documentId)) {
 			// Return original posts if params are missing. WP might show draft/404.
