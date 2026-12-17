@@ -1,7 +1,8 @@
 node_modules/
 vendor/
 assets/dist/
-bin/
+bin/*
+!bin/e2e-*.sh
 .DS_Store
 *.code-workspace
 .idea
