@@ -40,9 +40,13 @@ class PccClientFactoryTest extends PccTestCase
 		$this->assertSame('pcc_grant grant-1', $client->config->getSiteToken());
 	}
 
+	/**
+	 * PHPUnit runs the fake-installing test first, and skips this one when that test did not run.
+	 *
+	 * @depends testFactoryReceivesConfigWithGrant
+	 */
 	public function testFactoryIsResetAfterEachTest(): void
 	{
-		// Runs after testFactoryReceivesConfigWithGrant: the base class must have restored the real client.
 		$this->assertSame(PccClient::class, get_class((new PccSyncManager())->pccClient()));
 	}
 
