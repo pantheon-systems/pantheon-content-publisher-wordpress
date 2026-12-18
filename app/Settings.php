@@ -190,6 +190,8 @@ class Settings
 
 	/**
 	 * Preview parameters of the current request.
+	 *
+	 * @SuppressWarnings(PHPMD.Superglobals) -- Reading $_GET is this method's purpose.
 	 */
 	private function currentPreviewRequest(): PreviewRequest
 	{
@@ -225,6 +227,7 @@ class Settings
 	/**
 	 * Publish or preview a document from Google Docs (template_redirect hook).
 	 *
+	 * @SuppressWarnings(PHPMD.Superglobals) -- Hook handler passes $_GET to resolvePublishRequest().
 	 * @return void
 	 */
 	public function publishDocuments(): void
