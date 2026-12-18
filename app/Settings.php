@@ -475,6 +475,7 @@ class Settings
 	 * @param array $posts
 	 * @param WP_Query $query
 	 * @return array
+	 * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest uses a named constructor.
 	 */
 	public function temporaryPreview($posts)
 	{
