@@ -10,9 +10,6 @@ use Pantheon\ContentPublisher\PreviewRequest;
 use Pantheon\ContentPublisher\PreviewSigner;
 use WP_UnitTestCase;
 
-/**
- * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest uses named constructors.
- */
 class PreviewSignerTest extends WP_UnitTestCase
 {
 	private PreviewSigner $signer;
@@ -41,7 +38,7 @@ class PreviewSignerTest extends WP_UnitTestCase
 			'sig' => $this->signer->sign($signedAt, 'doc-1', 'v2', 'realtime'),
 		], $overrides);
 
-		return PreviewRequest::fromQuery($query);
+		return new PreviewRequest($query);
 	}
 
 	public function testValidSignatureVerifies(): void
@@ -51,7 +48,7 @@ class PreviewSignerTest extends WP_UnitTestCase
 
 	public function testSignatureWithoutVersionVerifies(): void
 	{
-		$request = PreviewRequest::fromQuery([
+		$request = new PreviewRequest([
 			'document_id' => 'doc-1',
 			'publishing_level' => 'draft',
 			'pccGrant' => 'grant',

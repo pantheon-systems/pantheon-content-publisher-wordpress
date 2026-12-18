@@ -172,11 +172,10 @@ class Settings
 	/**
 	 * Whether the request is a valid preview: preview parameters present, signature
 	 * valid and not expired, publishing level realtime or draft.
-	 * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest and RequestOutcome use named constructors.
 	 */
 	public function isPreviewRequest(): bool
 	{
-		$request = PreviewRequest::fromGlobals();
+		$request = $this->currentPreviewRequest();
 
 		if (!$request->hasPreviewParams() || !$this->previewSigner->verify($request)) {
 			return false;
@@ -187,6 +186,15 @@ class Settings
 			[PublishingLevel::REALTIME->value, PublishingLevel::DRAFT->value],
 			true
 		);
+	}
+
+	/**
+	 * Preview parameters of the current request.
+	 */
+	private function currentPreviewRequest(): PreviewRequest
+	{
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Preview links are public; verified by PreviewSigner.
+		return new PreviewRequest($_GET);
 	}
 
 	/**
@@ -236,7 +244,6 @@ class Settings
 	 * @param string $path Request path, as in $wp->request.
 	 * @param array<string, mixed> $query Query parameters, slashed as in $_GET.
 	 * @return RequestOutcome|null Null when the request is not for this endpoint or needs no action.
-	 * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest and RequestOutcome use named constructors.
 	 */
 	public function resolvePublishRequest(string $path, array $query): ?RequestOutcome
 	{
@@ -249,28 +256,33 @@ class Settings
 			return null;
 		}
 
+		$params = new PreviewRequest($query);
+
 		// Default to production if no publishing level is provided
-		$publishingLevel = PublishingLevel::tryFrom(
-			PreviewRequest::stringParam($query, 'publishingLevel') ?: PublishingLevel::PRODUCTION->value
-		);
+		$publishingLevel = match ($params->param('publishingLevel') ?: PublishingLevel::PRODUCTION->value) {
+			PublishingLevel::PRODUCTION->value => PublishingLevel::PRODUCTION,
+			PublishingLevel::REALTIME->value => PublishingLevel::REALTIME,
+			PublishingLevel::DRAFT->value => PublishingLevel::DRAFT,
+			default => null,
+		};
 
 		$parts = explode('/', $path);
 		$documentId = sanitize_text_field(wp_unslash(end($parts)));
-		$pccGrant = PreviewRequest::stringParam($query, 'pccGrant');
+		$pccGrant = $params->param('pccGrant');
 
 		if (PublishingLevel::PRODUCTION === $publishingLevel) {
 			try {
 				return $this->resolveProductionPublish($PCCManager, $documentId, $pccGrant);
 			} catch (Exception) {
-				return RequestOutcome::error(
-					__('Content Publisher: Authorization failed.', 'pantheon-content-publisher'),
-					500
+				return new RequestOutcome(
+					message: __('Content Publisher: Authorization failed.', 'pantheon-content-publisher'),
+					status: 500
 				);
 			}
 		}
 
 		if (PublishingLevel::REALTIME === $publishingLevel || PublishingLevel::DRAFT === $publishingLevel) {
-			$versionId = PreviewRequest::stringParam($query, 'versionId');
+			$versionId = $params->param('versionId');
 			try {
 				return $this->resolvePreviewRedirect($PCCManager, $documentId, $pccGrant, $versionId, $publishingLevel);
 			} catch (Exception) {
@@ -285,7 +297,6 @@ class Settings
 	 * Production publish: check the document exists, store it, redirect to the post.
 	 *
 	 * @throws Exception When the PCC API call fails.
-	 * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest and RequestOutcome use named constructors.
 	 */
 	private function resolveProductionPublish(
 		PccSyncManager $PCCManager,
@@ -293,8 +304,8 @@ class Settings
 		string $pccGrant
 	): RequestOutcome {
 		if (empty($documentId)) {
-			return RequestOutcome::error(
-				__('Content Publisher: Missing document ID parameter', 'pantheon-content-publisher')
+			return new RequestOutcome(
+				message: __('Content Publisher: Missing document ID parameter', 'pantheon-content-publisher')
 			);
 		}
 
@@ -307,9 +318,9 @@ class Settings
 			// Check the doc exists and is allowed.
 			$articlesApi = new ArticlesApi($pccClient);
 		} catch (Exception $e) {
-			return RequestOutcome::error(
-				__('Content Publisher: Failed to initialize PCC client.', 'pantheon-content-publisher'),
-				500
+			return new RequestOutcome(
+				message: __('Content Publisher: Failed to initialize PCC client.', 'pantheon-content-publisher'),
+				status: 500
 			);
 		}
 
@@ -321,21 +332,23 @@ class Settings
 		);
 
 		if (!$article) {
-			return RequestOutcome::error(
-				__('Content Publisher: Document not found or not connected to your collection', 'pantheon-content-publisher'),
-				403
+			return new RequestOutcome(
+				message: __(
+					'Content Publisher: Document not found or not connected to your collection',
+					'pantheon-content-publisher'
+				),
+				status: 403
 			);
 		}
 
 		$postId = $PCCManager->fetchAndStoreDocument($documentId, PublishingLevel::PRODUCTION);
 
-		return RequestOutcome::redirect(add_query_arg('nocache', 'true', get_permalink($postId) ?: site_url()));
+		return new RequestOutcome(url: add_query_arg('nocache', 'true', get_permalink($postId) ?: site_url()));
 	}
 
 	/**
 	 * Preview: find or create the draft post, redirect to its signed preview URL.
 	 *
-	 * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest and RequestOutcome use named constructors.
 	 */
 	private function resolvePreviewRedirect(
 		PccSyncManager $PCCManager,
@@ -350,16 +363,19 @@ class Settings
 		);
 
 		if (empty($documentId) || empty($pccGrant)) {
-			return RequestOutcome::error(
-				__('Content Publisher: Missing parameters for preview', 'pantheon-content-publisher')
+			return new RequestOutcome(
+				message: __('Content Publisher: Missing parameters for preview', 'pantheon-content-publisher')
 			);
 		}
 
 		try {
 			$pccClient = (new PccSyncManager())->pccClient($pccGrant);
 		} catch (Exception $e) {
-			return RequestOutcome::error(
-				__('Content Publisher: Failed to initialize PCC client for preview.', 'pantheon-content-publisher')
+			return new RequestOutcome(
+				message: __(
+					'Content Publisher: Failed to initialize PCC client for preview.',
+					'pantheon-content-publisher'
+				)
 			);
 		}
 
@@ -379,8 +395,8 @@ class Settings
 					$version
 				);
 			} catch (Exception $ex) {
-				return RequestOutcome::error(
-					__(
+				return new RequestOutcome(
+					message: __(
 						'Content Publisher: Failed to preview this document. Your preview link may have expired. Try previewing this document again from Content Publisher.',
 						'pantheon-content-publisher'
 					)
@@ -390,7 +406,7 @@ class Settings
 
 		// findExistingConnectedPost() returns int|null, fetchAndStoreDocument() an int (0 on failure).
 		if (empty($postId)) {
-			return RequestOutcome::error($previewFailed);
+			return new RequestOutcome(message: $previewFailed);
 		}
 
 		$url = $PCCManager->preparePreviewingURL(
@@ -408,7 +424,10 @@ class Settings
 		// The signature expires after 15 minutes, so this redirect must
 		// never be served from a CDN/page cache: a cached redirect would
 		// keep sending later previews to an already-expired URL.
-		return RequestOutcome::redirect(add_query_arg(['ts' => $timestamp, 'sig' => $signature], $url), true);
+		return new RequestOutcome(
+			url: add_query_arg(['ts' => $timestamp, 'sig' => $signature], $url),
+			noCache: true
+		);
 	}
 
 	/**
@@ -421,7 +440,7 @@ class Settings
 		// Any URL carrying preview parameters must stay out of CDN/page caches,
 		// even when the signature no longer validates. Otherwise the fallback
 		// (non-preview) response is cached under the preview URL.
-		if (PreviewRequest::fromGlobals()->hasPreviewParams()) {
+		if ($this->currentPreviewRequest()->hasPreviewParams()) {
 			nocache_headers();
 		}
 
@@ -475,7 +494,6 @@ class Settings
 	 * @param array $posts
 	 * @param WP_Query $query
 	 * @return array
-	 * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest uses a named constructor.
 	 */
 	public function temporaryPreview($posts)
 	{
@@ -485,7 +503,7 @@ class Settings
 			return $posts;
 		}
 
-		$request = PreviewRequest::fromGlobals();
+		$request = $this->currentPreviewRequest();
 
 		// Validate preview signature.
 		if (!$this->previewSigner->verify($request)) {

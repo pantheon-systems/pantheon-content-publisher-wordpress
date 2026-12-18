@@ -13,7 +13,6 @@ use Pantheon\ContentPublisher\SmartComponents;
 use WP_UnitTestCase;
 
 /**
- * @SuppressWarnings(PHPMD.StaticAccess) -- PreviewRequest uses named constructors.
  * @SuppressWarnings(PHPMD.Superglobals) -- Tests set $_GET as a request would.
  * @SuppressWarnings(PHPMD.TooManyMethods) -- One method per test case.
  */
@@ -111,7 +110,7 @@ class PublishRequestTest extends WP_UnitTestCase
 		$this->assertSame('doc-1', $query['document_id']);
 		$this->assertSame('DRAFT', $query['publishing_level']);
 		$this->assertSame('v2', $query['versionId']);
-		$this->assertTrue((new PreviewSigner())->verify(PreviewRequest::fromQuery($query)));
+		$this->assertTrue((new PreviewSigner())->verify(new PreviewRequest($query)));
 	}
 
 	public function testRedirectedPreviewUrlIsAcceptedAsPreviewRequest(): void

@@ -11,29 +11,25 @@ if (!defined('ABSPATH')) {
  *
  * Handlers return one of these instead of redirecting or dying themselves,
  * which keeps the decision testable; send() does the output and exits.
+ * Build with named arguments: a redirect with `url:`, an error with `message:`.
  */
 final class RequestOutcome
 {
-	private function __construct(
-		public readonly bool $isRedirect,
-		public readonly string $url,
-		public readonly string $message,
-		public readonly int $status,
-		public readonly bool $noCache
-	) {
-	}
-
-	public static function redirect(string $url, bool $noCache = false): self
-	{
-		return new self(true, $url, '', 0, $noCache);
-	}
+	public readonly bool $isRedirect;
 
 	/**
+	 * @param string $url Redirect target; empty for an error.
+	 * @param string $message Error message for wp_die().
 	 * @param int $status HTTP status to send before wp_die(); 0 leaves it to wp_die().
+	 * @param bool $noCache Send no-cache headers with the redirect.
 	 */
-	public static function error(string $message, int $status = 0): self
-	{
-		return new self(false, '', $message, $status, false);
+	public function __construct(
+		public readonly string $url = '',
+		public readonly string $message = '',
+		public readonly int $status = 0,
+		public readonly bool $noCache = false
+	) {
+		$this->isRedirect = '' !== $url;
 	}
 
 	/**
