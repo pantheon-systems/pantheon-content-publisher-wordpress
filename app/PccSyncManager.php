@@ -34,6 +34,13 @@ class PccSyncManager
 	private static int $savingPostId = 0;
 
 	/**
+	 * Replacement for `new PccClient($config)`, set by tests only. Null means the real client.
+	 *
+	 * @var (callable(PccClientConfig): PccClient)|null
+	 */
+	private static $clientFactory = null;
+
+	/**
 	 * Return the post ID currently being saved, or 0 if none.
 	 */
 	public function getSavingPostId(): int
@@ -131,9 +138,28 @@ class PccSyncManager
 	 */
 	public function pccClient(?string $pccGrant = null): PccClient
 	{
-		$config = $this->getClientConfig($pccGrant);
+		return self::createClient($this->getClientConfig($pccGrant));
+	}
 
-		return new PccClient($config);
+	/**
+	 * Build a PCC client for the given config.
+	 *
+	 * @param PccClientConfig $config
+	 * @return PccClient
+	 */
+	public static function createClient(PccClientConfig $config): PccClient
+	{
+		return self::$clientFactory ? (self::$clientFactory)($config) : new PccClient($config);
+	}
+
+	/**
+	 * Replace how PCC clients are built. For tests only; pass null to restore the real client.
+	 *
+	 * @param (callable(PccClientConfig): PccClient)|null $factory
+	 */
+	public static function setClientFactory(?callable $factory): void
+	{
+		self::$clientFactory = $factory;
 	}
 
 	/**
