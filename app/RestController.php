@@ -14,7 +14,6 @@ use WP_REST_Request;
 use WP_REST_Response;
 use PccPhpSdk\api\Query\Enums\PublishingLevel;
 use PccPhpSdk\api\SitesApi;
-use PccPhpSdk\core\PccClient;
 use PccPhpSdk\core\PccClientConfig;
 use PccPhpSdk\core\Status\Status;
 use PccPhpSdk\core\Status\StatusOptions;
@@ -524,6 +523,7 @@ class RestController
 	 *
 	 * @param WP_REST_Request $request
 	 * @return WP_REST_Response
+	 * @SuppressWarnings(PHPMD.StaticAccess) -- PccSyncManager::createClient() is the shared client factory.
 	 */
 	public function connectCollection(WP_REST_Request $request): WP_REST_Response
 	{
@@ -551,7 +551,7 @@ class RestController
 
 			// Validate collection ID and access token with PCC API
 			try {
-				$client = new PccClient(new PccClientConfig($collectionId, $accessToken));
+				$client = PccSyncManager::createClient(new PccClientConfig($collectionId, $accessToken));
 				$siteApi = new SitesApi($client);
 				$siteResponse = $siteApi->getSite($collectionId);
 			} catch (\Throwable $e) {
