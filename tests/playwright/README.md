@@ -16,7 +16,7 @@ fails on duplicates.
 ## Running it
 
 ```bash
-cp .env.example .env   # fill in WP_URL, WP_USER, WP_PASSWORD
+cp .env.example .env   # fill in WP_URL, WP_USER, WP_PASSWORD, and TERMINUS_SITE + TERMINUS_ENV (or WP_CLI) for seeding
 npm ci
 npx playwright install --with-deps chrome
 npm test
