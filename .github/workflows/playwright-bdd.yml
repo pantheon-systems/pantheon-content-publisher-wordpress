@@ -126,6 +126,7 @@ jobs:
         uses: pantheon-systems/plugin-release-actions/validate-fixture-version@ec0ee6ce8ee49452580d6bfe906ac47bc8527269 # main
         with:
           terminus_site: ${{ env.TERMINUS_SITE }}
+          readme_txt: README.txt
 
       - name: Prepare Test Environment
         run: ./bin/e2e-prepare.sh
