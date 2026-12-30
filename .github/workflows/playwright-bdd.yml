@@ -137,7 +137,7 @@ jobs:
 
       - name: Install Chrome
         working-directory: tests/playwright
-        run: npx playwright install --with-deps chrome
+        run: npx playwright install chrome
 
       - name: Run Playwright BDD tests
         working-directory: tests/playwright

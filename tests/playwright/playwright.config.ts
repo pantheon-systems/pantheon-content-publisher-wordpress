@@ -30,6 +30,8 @@ export default defineConfig({
   timeout: 120000,
   use: {
     baseURL: process.env.WP_URL,
+    // Skips the warning page Pantheon shows on Sandbox-plan sites
+    extraHTTPHeaders: { 'Deterrence-Bypass': '1' },
     headless,
     launchOptions: { slowMo },
     trace: 'on-first-retry',
