@@ -1,0 +1,32 @@
+# Paths that do not affect the Playwright BDD suite. One extended regex per
+# line, anchored against the full path; blank lines and # comments are ignored.
+# Read by the "Detect relevant changes" job in .github/workflows/playwright-bdd.yml.
+\.editorconfig
+\.gitattributes
+\.gitignore
+\.distignore
+\.eslint\.config\.js
+CODE_OF_CONDUCT\.md
+CONTRIBUTING\.md
+LICENSE
+SECURITY\.md
+phpcs\.xml
+phpunit\.xml
+README\.md
+README\.txt
+catalog-info\.ya?ml
+vitest\..*\.mjs
+\.wordpress-org/.*
+tests/phpunit/.*
+tests/js/.*
+\.github/CODEOWNERS
+\.github/dependabot\.yml
+\.github/workflows/build-tag-release\.yml
+\.github/workflows/js-bundle-test\.yml
+\.github/workflows/js-test\.yml
+\.github/workflows/php-style-lint\.yml
+\.github/workflows/php-test\.yml
+\.github/workflows/php-version-compatibility\.yml
+\.github/workflows/release-pr\.yml
+\.github/workflows/wordpress-plugin-deploy\.yml
+\.github/workflows/wp-org-validator\.yml
