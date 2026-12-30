@@ -146,10 +146,19 @@ jobs:
           WP_USER: ${{ env.WORDPRESS_ADMIN_USERNAME }}
           WP_PASSWORD: ${{ env.WORDPRESS_ADMIN_PASSWORD }}
           HEADLESS: 'true'
+          CI_UA: ${{ secrets.CI_UA }}
         run: npm test
 
-      - name: Upload test results
+      - name: Redact the allowlisted User-Agent from artifacts
+        id: redact
         if: always() && env.IS_FORK != 'true'
+        working-directory: tests/playwright
+        env:
+          CI_UA: ${{ secrets.CI_UA }}
+        run: "$GITHUB_WORKSPACE/bin/redact-artifacts.sh"
+
+      - name: Upload test results
+        if: always() && env.IS_FORK != 'true' && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-test-results

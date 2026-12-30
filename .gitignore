@@ -3,6 +3,7 @@ vendor/
 assets/dist/
 bin/*
 !bin/e2e-*.sh
+!bin/redact-artifacts.sh
 .DS_Store
 *.code-workspace
 .idea
