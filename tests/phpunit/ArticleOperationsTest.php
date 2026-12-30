@@ -80,10 +80,12 @@ class ArticleOperationsTest extends WP_UnitTestCase
 			'post_status' => 'draft',
 			'post_title' => 'Draft',
 			'post_type' => 'post',
+			// Older than the published post: lookups return the newest match, and equal dates sort randomly.
+			'post_date' => gmdate('Y-m-d H:i:s', time() - DAY_IN_SECONDS),
 		]);
 		update_post_meta($draftId, CPUB_CONTENT_META_KEY, 'doc-123');
 
-		// Default behavior finds the published post.
+		// Default behavior finds the newest connected post, here the published one.
 		$this->assertSame($publishedId, $this->manager->findExistingConnectedPost('doc-123'));
 		// When status is specified, return the matching status.
 		$this->assertSame($draftId, $this->manager->findExistingConnectedPost('doc-123', 'draft'));
