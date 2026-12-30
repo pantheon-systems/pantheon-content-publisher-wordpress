@@ -68,7 +68,7 @@ class ComponentEndpoints
 	}
 
 	/**
-	 * Redirect pretty URLs to REST API equivalents.
+	 * Redirect pretty URLs to REST API equivalents (template_redirect hook).
 	 *
 	 * @SuppressWarnings(PHPMD.ShortVariable) -- $wp is the WordPress global.
 	 * @SuppressWarnings(PHPMD.Superglobals) -- $_SERVER access required by WordPress.
@@ -78,27 +78,44 @@ class ComponentEndpoints
 	{
 		global $wp;
 
-		if (self::SCHEMA_PATH === $wp->request) {
-			wp_safe_redirect(rest_url(CPUB_API_NAMESPACE . '/' . self::SCHEMA_PATH));
-			exit;
-		}
-
-		$pattern = '#^' . self::COMPONENT_PATH . '/([a-zA-Z0-9_-]+)#';
-		if (!preg_match($pattern, $wp->request, $matches)) {
-			return;
-		}
-
 		$queryString = isset($_SERVER['QUERY_STRING'])
 			? sanitize_text_field(wp_unslash($_SERVER['QUERY_STRING']))
 			: '';
+
+		$url = $this->resolveRedirectUrl((string) $wp->request, $queryString);
+		if ($url === null) {
+			return;
+		}
+
+		wp_safe_redirect($url);
+		exit;
+	}
+
+	/**
+	 * REST URL a pretty component URL redirects to, or null for any other path.
+	 *
+	 * @param string $path Request path, as in $wp->request.
+	 * @param string $queryString Sanitised query string, kept on component URLs.
+	 */
+	public function resolveRedirectUrl(string $path, string $queryString): ?string
+	{
+		if (self::SCHEMA_PATH === $path) {
+			return rest_url(CPUB_API_NAMESPACE . '/' . self::SCHEMA_PATH);
+		}
+
+		$pattern = '#^' . self::COMPONENT_PATH . '/([a-zA-Z0-9_-]+)#';
+		if (!preg_match($pattern, $path, $matches)) {
+			return null;
+		}
+
 		$url = rest_url(
 			CPUB_API_NAMESPACE . '/' . self::COMPONENT_PATH . '/' . $matches[1]
 		);
 		if ($queryString) {
 			$url .= '?' . $queryString;
 		}
-		wp_safe_redirect($url);
-		exit;
+
+		return $url;
 	}
 
 	/**
@@ -129,6 +146,24 @@ class ComponentEndpoints
 	 */
 	public function handleComponentPreview(WP_REST_Request $request): void
 	{
+		$html = $this->renderComponentPreview($request);
+
+		header('Access-Control-Allow-Origin: *');
+		header('Cache-Control: no-store');
+		header('Content-Type: text/html; charset=UTF-8');
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pre-escaped by component render()
+		echo $html;
+		exit; // Required: bypass REST API JSON serialization for raw HTML preview.
+	}
+
+	/**
+	 * Build the HTML page for a component preview.
+	 *
+	 * @param WP_REST_Request $request Carries component_id and base64 JSON attrs.
+	 * @return string Full HTML document.
+	 */
+	public function renderComponentPreview(WP_REST_Request $request): string
+	{
 		$componentId = strtoupper(sanitize_text_field($request->get_param('component_id')));
 		$attrsEncoded = $request->get_param('attrs');
 
@@ -142,16 +177,10 @@ class ComponentEndpoints
 
 		$html = $this->smartComponents->renderComponent($componentId, $attrs);
 
-		header('Access-Control-Allow-Origin: *');
-		header('Cache-Control: no-store');
-		header('Content-Type: text/html; charset=UTF-8');
-		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- pre-escaped by component render()
-		echo '<!DOCTYPE html><html><head>'
+		return '<!DOCTYPE html><html><head>'
 			. '<meta charset="utf-8">'
 			. '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
 			. '<style>body { margin: 0; padding: 16px; }</style>'
 			. '</head><body>' . $html . '</body></html>';
-		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
-		exit; // Required: bypass REST API JSON serialization for raw HTML preview.
 	}
 }
